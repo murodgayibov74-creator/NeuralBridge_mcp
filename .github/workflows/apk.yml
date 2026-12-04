@@ -16,13 +16,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Install Android SDK and Gradle
+      - name: Install Android SDK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           set -e
           sudo apt-get update -y
-          sudo apt-get install -y gradle unzip curl
+          sudo apt-get install -y unzip curl
 
           mkdir -p "$ANDROID_HOME/cmdline-tools"
           curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdtools.zip
@@ -35,18 +35,19 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+
       - name: Build Debug APK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
         run: |
           set -e
-          if [ -f "gradlew" ]; then
+          if [ -f "gradlew" ] || [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then
             APP_DIR="."
-          elif [ -f "android/gradlew" ]; then
-            APP_DIR="android"
-          elif [ -f "build.gradle" ] || [ -f "build.gradle.kts" ]; then
-            APP_DIR="."
-          elif [ -f "android/build.gradle" ] || [ -f "android/build.gradle.kts" ]; then
+          elif [ -f "android/gradlew" ] || [ -f "android/build.gradle" ] || [ -f "android/build.gradle.kts" ]; then
             APP_DIR="android"
           else
             echo "Could not find Gradle project files:"
@@ -56,7 +57,9 @@ jobs:
 
           cd "$APP_DIR"
           if [ -f "gradle/wrapper/gradle-wrapper.properties" ] && [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-            gradle wrapper --no-daemon
+            WRAPPER_VER=$(grep -E '^distributionUrl=' gradle/wrapper/gradle-wrapper.properties | sed -E 's/.*gradle-([0-9.]+)-(bin|all)\.zip/\1/')
+            echo "Detected wrapper version: ${WRAPPER_VER:-8.7}"
+            gradle wrapper --gradle-version "${WRAPPER_VER:-8.7}" --no-daemon
           fi
 
           if [ -f "./gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
